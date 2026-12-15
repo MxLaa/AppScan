@@ -6,7 +6,7 @@ import { scannerSupported, startScanner } from "./scanner.js";
 const STORES = ["Super U", "Leclerc", "Auchan", "Autre"];
 const storage = createStorage();
 const app = document.getElementById("app");
-const state = { screen: "home", products: [], editing: null, unit: "100g", dirty: false };
+const state = { screen: "home", products: [], editing: null, unit: "100g", dirty: false, lastCode: null };
 const toNumber = v => parseFloat(String(v ?? "").replace(",", "."));
 let stopScan = null;
 let paused = false;
@@ -86,7 +86,7 @@ function renderHome() {
 }
 
 function openCompare(products, editing, unit) {
-  Object.assign(state, { screen: "compare", products, editing, unit, dirty: false });
+  Object.assign(state, { screen: "compare", products, editing, unit, dirty: false, lastCode: null });
   render();
 }
 
@@ -138,9 +138,10 @@ function renderList() {
       : portionMode && p.kcal != null
         ? `<button class="ask-portion" data-code="${esc(p.code)}">Portion ?</button>`
         : `<span class="kcal">inconnu</span>`;
-    return `<li class="${i === 0 && value != null ? "winner" : ""}">
+    const isLast = p.code === state.lastCode;
+    return `<li class="${i === 0 && value != null ? "winner" : ""}${isLast ? " last" : ""}">
       ${p.image ? `<img src="${esc(p.image)}" alt="">` : `<span class="noimg"></span>`}
-      <div class="info"><strong>${esc(p.name)}</strong><small>${esc(detail)}</small></div>
+      <div class="info">${isLast ? `<span class="badge">Dernier scan</span>` : ""}<strong>${esc(p.name)}</strong><small>${esc(detail)}</small></div>
       ${cell}
       <button class="del" data-code="${esc(p.code)}" aria-label="Retirer">×</button>
     </li>`;
@@ -168,9 +169,18 @@ function renderList() {
   app.querySelector("#save").disabled = state.products.length === 0;
 }
 
+function showLast(code) {
+  state.lastCode = code;
+  renderList();
+  app.querySelector(".results .last")?.scrollIntoView({ block: "nearest" });
+}
+
 async function handleCode(code) {
   if (paused) return;
-  if (state.products.some(p => p.code === code)) return toast("Déjà dans la liste");
+  if (state.products.some(p => p.code === code)) {
+    showLast(code);
+    return toast("Déjà dans la liste");
+  }
   paused = true;
   navigator.vibrate?.(80);
   try {
@@ -202,7 +212,7 @@ async function handleCode(code) {
     }
     state.products = addProduct(state.products, product);
     state.dirty = true;
-    if (state.screen === "compare") renderList();
+    if (state.screen === "compare") showLast(code);
   } finally {
     paused = false;
   }
